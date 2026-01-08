@@ -1,0 +1,34 @@
+[workspace]
+members = [
+    "crates/forge-core",
+    "crates/forge-capture",
+    "crates/forge-ai",
+    "crates/forge-export",
+    "src-tauri",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+authors = ["Vincent"]
+description = "Screenshot-based tutorial generator with AI assistance"
+license = "MIT"
+edition = "2021"
+
+[workspace.dependencies]
+tokio = { version = "1.40", features = ["full"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+anyhow = "1.0"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+image = "0.25"
+base64 = "0.22"
+reqwest = { version = "0.12", features = ["json"] }
+chrono = { version = "0.4", features = ["serde"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

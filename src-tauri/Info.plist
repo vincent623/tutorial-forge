@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>NSScreenCaptureUsageDescription</key>
+    <string>TutorialForge 需要屏幕录制权限来截取屏幕内容以生成教程。</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>TutorialForge 需要辅助功能权限来监听鼠标和键盘事件。</string>
+</dict>
+</plist>

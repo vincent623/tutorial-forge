@@ -1,0 +1,21 @@
+[package]
+name = "forge-capture"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+forge-core = { path = "../forge-core" }
+tokio = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+image = { workspace = true }
+base64 = { workspace = true }
+chrono = { workspace = true }
+serde = { workspace = true }
+
+# Screen capture
+screenshots = "0.8"
+
+# Input monitoring (non-macOS only, macOS uses global shortcut instead)
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+rdev = "0.5"
