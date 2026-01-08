@@ -219,38 +219,26 @@ function App() {
                 <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-xs bg-blue-700/50 rounded">⌘⇧S</kbd>
               </button>
 
-              {/* Auto-capture disabled on macOS due to system API limitations */}
-              {navigator.platform.includes('Mac') ? (
-                <div
-                  className="flex items-center gap-2 px-4 py-2 bg-slate-600 text-slate-400 rounded-lg cursor-not-allowed"
-                  title="macOS 系统限制，请使用快捷键 ⌘⇧S 截图"
-                >
-                  <Play className="w-4 h-4" />
-                  自动
-                  <span className="text-xs">(不可用)</span>
-                </div>
-              ) : (
-                <button
-                  onClick={toggleMonitoring}
-                  className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-colors ${
-                    isMonitoring
-                      ? 'bg-red-600 hover:bg-red-700 text-white'
-                      : 'bg-green-600 hover:bg-green-700 text-white'
-                  }`}
-                >
-                  {isMonitoring ? (
-                    <>
-                      <Square className="w-4 h-4" />
-                      停止
-                    </>
-                  ) : (
-                    <>
-                      <Play className="w-4 h-4" />
-                      自动
-                    </>
-                  )}
-                </button>
-              )}
+              <button
+                onClick={toggleMonitoring}
+                className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-colors ${
+                  isMonitoring
+                    ? 'bg-red-600 hover:bg-red-700 text-white'
+                    : 'bg-green-600 hover:bg-green-700 text-white'
+                }`}
+              >
+                {isMonitoring ? (
+                  <>
+                    <Square className="w-4 h-4" />
+                    停止
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-4 h-4" />
+                    自动
+                  </>
+                )}
+              </button>
 
               <div className="relative group">
                 <button className="flex items-center gap-2 px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition-colors">
