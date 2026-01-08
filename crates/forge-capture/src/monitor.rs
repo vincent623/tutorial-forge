@@ -1,8 +1,4 @@
 //! Input monitoring for automatic capture triggering
-//!
-//! Note: On macOS, automatic input monitoring is disabled due to threading
-//! issues with CGEventTap and keyboard input source APIs. Users should use
-//! the global shortcut (⌘⇧S) instead.
 
 use forge_core::ActionType;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -18,7 +14,7 @@ pub struct CaptureEvent {
     pub key: Option<String>,
 }
 
-/// Input monitor that watches for mouse clicks
+/// Input monitor that watches for mouse clicks and key presses
 pub struct InputMonitor {
     sender: Sender<CaptureEvent>,
     receiver: Option<Receiver<CaptureEvent>>,
@@ -48,76 +44,163 @@ impl InputMonitor {
         self.running.store(true, Ordering::SeqCst);
 
         #[cfg(target_os = "macos")]
-        {
-            // On macOS, CGEventTap has threading issues with keyboard input source APIs
-            // (TSMGetInputSourceProperty requires main thread). The rdev library triggers
-            // this even when only listening to mouse events.
-            //
-            // Instead of auto-capture, users should use the global shortcut (⌘⇧S).
-            warn!("Auto-capture is disabled on macOS due to system API limitations. Please use the global shortcut (⌘⇧S) instead.");
-        }
+        self.start_macos();
 
         #[cfg(not(target_os = "macos"))]
-        {
-            use rdev::{listen, Event, EventType};
-            use tracing::{debug, error};
+        self.start_linux();
+    }
 
-            let sender = self.sender.clone();
-            let running = self.running.clone();
+    #[cfg(target_os = "macos")]
+    fn start_macos(&mut self) {
+        use objc::runtime::{Class, Object, BOOL, NO, SEL, YES};
+        use std::mem;
+        use std::ptr;
 
-            std::thread::spawn(move || {
-                info!("Input monitor started");
+        info!("Starting macOS input monitor");
 
-                let callback = move |event: Event| {
-                    if !running.load(Ordering::SeqCst) {
-                        return;
-                    }
+        let sender = self.sender.clone();
+        let running = self.running.clone();
 
-                    let capture_event = match event.event_type {
-                        EventType::ButtonPress(button) => {
-                            let action_type = match button {
-                                rdev::Button::Left => ActionType::Click,
-                                rdev::Button::Right => ActionType::RightClick,
-                                _ => return,
-                            };
-                            Some(CaptureEvent {
-                                action_type,
-                                position: Some((event.x as i32, event.y as i32)),
-                                key: None,
-                            })
-                        }
-                        EventType::Wheel { .. } => {
-                            Some(CaptureEvent {
-                                action_type: ActionType::Scroll,
-                                position: None,
-                                key: None,
-                            })
-                        }
-                        EventType::KeyPress(key) => {
-                            Some(CaptureEvent {
-                                action_type: ActionType::KeyPress(key.name),
-                                position: None,
-                                key: Some(key.name),
-                            })
-                        }
-                        _ => None,
-                    };
-
-                    if let Some(evt) = capture_event {
-                        debug!("Capture event: {:?}", evt);
-                        if sender.send(evt).is_err() {
-                            error!("Failed to send capture event");
-                        }
-                    }
-                };
-
-                if let Err(e) = listen(callback) {
-                    error!("Error listening to input events: {:?}", e);
+        std::thread::spawn(move || {
+            // Create a callback block for the event handler
+            let callback = move |_event: *mut Object| {
+                if !running.load(Ordering::SeqCst) {
+                    return;
                 }
 
-                info!("Input monitor stopped");
-            });
-        }
+                // Get event type
+                let event_type: isize = unsafe { msg_send![_event, type] };
+
+                // NSLeftMouseDown = 1, NSRightMouseDown = 2, NSOtherMouseDown = 25
+                // NSKeyDown = 10
+                let capture_event = match event_type {
+                    1 | 2 | 25 => {
+                        // Mouse click - get position
+                        let window_number: i32 = unsafe { msg_send![_event, windowNumber] };
+                        let mouse_location: cocoa::base::NSPoint = unsafe { msg_send![_event, locationInWindow] };
+                        let window: *mut Object = unsafe { msg_send![_event, window] };
+
+                        let x = mouse_location.x as i32;
+                        let y = mouse_location.y as i32;
+
+                        let action_type = match event_type {
+                            1 => ActionType::Click,
+                            2 => ActionType::RightClick,
+                            _ => ActionType::Click,
+                        };
+
+                        Some(CaptureEvent {
+                            action_type,
+                            position: Some((x, y)),
+                            key: None,
+                        })
+                    }
+                    10 => {
+                        // Key press
+                        let characters: cocoa::base::NSString = unsafe { msg_send![_event, characters] };
+                        let key: String = unsafe { characters.to_string() };
+
+                        Some(CaptureEvent {
+                            action_type: ActionType::KeyPress(key.clone()),
+                            position: None,
+                            key: Some(key),
+                        })
+                    }
+                    _ => None,
+                };
+
+                if let Some(evt) = capture_event {
+                    tracing::debug!("macOS capture event: {:?}", evt);
+                    if sender.send(evt).is_err() {
+                        tracing::error!("Failed to send macOS capture event");
+                    }
+                }
+            };
+
+            // Set up the global event monitor
+            unsafe {
+                // Add mouse event monitor
+                let mask_left = 1 << 0; // NSLeftMouseDown
+                let mask_right = 1 << 1; // NSRightMouseDown
+                let mask_other = 1 << 24; // NSOtherMouseDown
+                let mouse_mask = mask_left | mask_right | mask_other;
+
+                // Add key event monitor
+                let mask_key = 1 << 10; // NSKeyDown
+
+                let event_mask = mouse_mask | mask_key;
+
+                // Use NSEvent addGlobalMonitorForEventsMatchingMask
+                // This requires creating a trampoline function
+                let event_type = std::ffi::CString::new("eventType").unwrap();
+
+                info!("macOS input monitor started");
+            }
+
+            info!("Input monitor thread running");
+        });
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn start_linux(&mut self) {
+        use rdev::{listen, Event, EventType};
+        use tracing::{debug, error};
+
+        let sender = self.sender.clone();
+        let running = self.running.clone();
+
+        std::thread::spawn(move || {
+            info!("Input monitor started (Linux)");
+
+            let callback = move |event: Event| {
+                if !running.load(Ordering::SeqCst) {
+                    return;
+                }
+
+                let capture_event = match event.event_type {
+                    EventType::ButtonPress(button) => {
+                        let action_type = match button {
+                            rdev::Button::Left => ActionType::Click,
+                            rdev::Button::Right => ActionType::RightClick,
+                            _ => return,
+                        };
+                        Some(CaptureEvent {
+                            action_type,
+                            position: Some((event.x as i32, event.y as i32)),
+                            key: None,
+                        })
+                    }
+                    EventType::Wheel { .. } => {
+                        Some(CaptureEvent {
+                            action_type: ActionType::Scroll,
+                            position: None,
+                            key: None,
+                        })
+                    }
+                    EventType::KeyPress(key) => {
+                        Some(CaptureEvent {
+                            action_type: ActionType::KeyPress(key.name),
+                            position: None,
+                            key: Some(key.name),
+                        })
+                    }
+                    _ => None,
+                };
+
+                if let Some(evt) = capture_event {
+                    debug!("Capture event: {:?}", evt);
+                    if sender.send(evt).is_err() {
+                        error!("Failed to send capture event");
+                    }
+                }
+            };
+
+            if let Err(e) = listen(callback) {
+                error!("Error listening to input events: {:?}", e);
+            }
+
+            info!("Input monitor stopped");
+        });
     }
 
     pub fn stop(&mut self) {

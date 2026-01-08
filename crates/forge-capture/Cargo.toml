@@ -16,6 +16,12 @@ serde = { workspace = true }
 # Screen capture
 screenshots = "0.8"
 
-# Input monitoring (non-macOS only, macOS uses global shortcut instead)
+# Input monitoring (non-macOS)
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 rdev = "0.5"
+
+# macOS input monitoring using NSEvent
+[target.'cfg(target_os = "macos")'.dependencies]
+objc = "0.2"
+objc-foundation = "0.1"
+objc_id = "0.1"
