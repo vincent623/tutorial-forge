@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { Sparkles, Trash2, GripVertical, Edit2, Check, X } from 'lucide-react'
+import { useSortable } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 
 interface TutorialStep {
   id: string
@@ -24,6 +26,21 @@ export default function StepCard({ step, index, onUpdateDescription, onGenerateA
   const [isEditing, setIsEditing] = useState(false)
   const [editedDescription, setEditedDescription] = useState(step.description)
   const [isGenerating, setIsGenerating] = useState(false)
+
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: step.id })
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  }
 
   const handleSave = () => {
     onUpdateDescription(editedDescription)
@@ -63,11 +80,17 @@ export default function StepCard({ step, index, onUpdateDescription, onGenerateA
   }
 
   return (
-    <div className="bg-slate-800/50 border border-slate-700 rounded-xl overflow-hidden hover:border-slate-600 transition-colors">
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={`bg-slate-800/50 border border-slate-700 rounded-xl overflow-hidden hover:border-slate-600 transition-colors ${isDragging ? 'ring-2 ring-blue-500' : ''}`}
+    >
       <div className="flex">
-        {/* 步骤序号 */}
+        {/* 拖拽手柄 */}
         <div className="flex flex-col items-center justify-start py-4 px-3 bg-slate-900/50">
-          <GripVertical className="w-4 h-4 text-slate-500 cursor-grab mb-2" />
+          <div {...attributes} {...listeners} className="cursor-grab mb-2">
+            <GripVertical className="w-4 h-4 text-slate-500" />
+          </div>
           <div className="w-8 h-8 bg-blue-600 rounded-full flex items-center justify-center text-white font-bold text-sm">
             {index + 1}
           </div>

@@ -82,7 +82,7 @@ impl InputMonitor {
                             };
                             Some(CaptureEvent {
                                 action_type,
-                                position: None,
+                                position: Some((event.x as i32, event.y as i32)),
                                 key: None,
                             })
                         }
@@ -91,6 +91,13 @@ impl InputMonitor {
                                 action_type: ActionType::Scroll,
                                 position: None,
                                 key: None,
+                            })
+                        }
+                        EventType::KeyPress(key) => {
+                            Some(CaptureEvent {
+                                action_type: ActionType::KeyPress(key.name),
+                                position: None,
+                                key: Some(key.name),
                             })
                         }
                         _ => None,

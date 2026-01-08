@@ -3,6 +3,20 @@ import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { save, open } from '@tauri-apps/plugin-dialog'
 import { Camera, Play, Square, Download, Settings, FileText } from 'lucide-react'
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  DragEndEvent,
+} from '@dnd-kit/core'
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable'
 import StepCard from './components/StepCard'
 import SettingsPanel from './components/SettingsPanel'
 
@@ -153,6 +167,30 @@ function App() {
     }
   }
 
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  )
+
+  const handleDragEnd = async (event: DragEndEvent) => {
+    const { active, over } = event
+
+    if (over && active.id !== over.id) {
+      const activeId = active.id as string
+      const overId = over.id as string
+
+      const activeIndex = tutorial?.steps.findIndex((s) => s.id === activeId)
+      const overIndex = tutorial?.steps.findIndex((s) => s.id === overId)
+
+      if (activeIndex !== undefined && overIndex !== undefined && activeIndex !== overIndex) {
+        await invoke('reorder_steps', { step_id: activeId, new_order: overIndex })
+        await loadTutorial()
+      }
+    }
+  }
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
       {/* 标题栏 */}
@@ -287,18 +325,29 @@ function App() {
             </button>
           </div>
         ) : (
-          <div className="space-y-4">
-            {tutorial?.steps.map((step, index) => (
-              <StepCard
-                key={step.id}
-                step={step}
-                index={index}
-                onUpdateDescription={(desc) => updateDescription(step.id, desc)}
-                onGenerateAi={() => generateAiDescription(step.id)}
-                onDelete={() => deleteStep(step.id)}
-              />
-            ))}
-          </div>
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={handleDragEnd}
+          >
+            <SortableContext
+              items={tutorial?.steps.map((s) => s.id) || []}
+              strategy={verticalListSortingStrategy}
+            >
+              <div className="space-y-4">
+                {tutorial?.steps.map((step, index) => (
+                  <StepCard
+                    key={step.id}
+                    step={step}
+                    index={index}
+                    onUpdateDescription={(desc) => updateDescription(step.id, desc)}
+                    onGenerateAi={() => generateAiDescription(step.id)}
+                    onDelete={() => deleteStep(step.id)}
+                  />
+                ))}
+              </div>
+            </SortableContext>
+          </DndContext>
         )}
 
         {/* 底部操作栏 */}
